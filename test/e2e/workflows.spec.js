@@ -149,6 +149,7 @@ test("reorders cached stories when the realtime ranking arrives", async ({ page 
       "vanilla-hn:stories:top",
       JSON.stringify({
         ids: Array.from({ length: 30 }, (_, index) => String(30 - index)),
+        idsAt: Date.now(),
         items,
       }),
     );

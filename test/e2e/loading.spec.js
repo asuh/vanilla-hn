@@ -98,6 +98,38 @@ test("shows cached story content and starts comments before the story refresh re
   await expect(page.locator(".item-view > .kids > .placeholder")).toHaveCount(3);
 });
 
+test("shows a recent cached story list but not one from a past session", async ({ page }) => {
+  await page.evaluate(() => {
+    const service = window.vanillaHN.services.hnService;
+    // Hold the live ranking so only the cache could fill the list.
+    service.onStoriesValue = () => () => {};
+    window.seedListCache = (ageMs) =>
+      sessionStorage.setItem(
+        "vanilla-hn:stories:top",
+        JSON.stringify({
+          ids: ["8001"],
+          idsAt: Date.now() - ageMs,
+          items: { 8001: { id: 8001, type: "story", title: "Cached story", time: 1 } },
+        }),
+      );
+  });
+  const cached = page.locator(".story-list").getByText("Cached story");
+
+  await page.evaluate(() => {
+    window.seedListCache(5 * 24 * 60 * 60 * 1000);
+    window.vanillaHN.router.navigate("/");
+  });
+  await expect(page.locator(".story-list")).toBeVisible();
+  await expect(cached).toHaveCount(0);
+
+  await page.evaluate(() => window.vanillaHN.router.navigate("/missing-page"));
+  await page.evaluate(() => {
+    window.seedListCache(60 * 1000);
+    window.vanillaHN.router.navigate("/");
+  });
+  await expect(cached).toBeVisible();
+});
+
 test("restores a saved listing header without visiting the list first", async ({ page }) => {
   await page.evaluate((item) => {
     sessionStorage.setItem("vanilla-hn:stories:top", "invalid JSON");

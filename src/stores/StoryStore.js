@@ -1,6 +1,12 @@
 import { debounce } from "../utils/helpers.js";
 
 /**
+ * A cached ranking older than this is not shown while the live one loads, so
+ * a tab reopened days later does not flash a list of long-gone stories.
+ */
+const LIST_CACHE_MAX_AGE_MS = 60 * 60 * 1000;
+
+/**
  * StoryStore — manages a story list (by type) with sessionStorage caching.
  *
  * Subscribes to HNService for a specific list type (top, newest, ask, etc.),
@@ -36,6 +42,7 @@ export default class StoryStore {
     this._hn = hnService;
     this._pageSize = options.pageSize || 30;
     this._ids = []; // All story IDs in order
+    this._idsAt = 0; // When the ranking was last received from the service
     this._items = new Map(); // id (string) → full item object
     this._listeners = new Set();
     this._unsub = null; // List subscription unsub
@@ -110,6 +117,7 @@ export default class StoryStore {
         this._ids = raw.map((id) => String(id));
       }
 
+      this._idsAt = Date.now();
       this._debouncedSave();
       this._notify();
     });
@@ -193,8 +201,11 @@ export default class StoryStore {
       const raw = sessionStorage.getItem(key);
       if (!raw) return;
       const data = JSON.parse(raw);
-      if (Array.isArray(data.ids)) {
+      // Caches saved before `idsAt` existed count as stale.
+      const age = Date.now() - (Number(data.idsAt) || 0);
+      if (Array.isArray(data.ids) && age >= 0 && age < LIST_CACHE_MAX_AGE_MS) {
         this._ids = data.ids;
+        this._idsAt = data.idsAt;
       }
       if (data.items && typeof data.items === "object") {
         for (const [id, item] of Object.entries(data.items)) {
@@ -221,6 +232,7 @@ export default class StoryStore {
         key,
         JSON.stringify({
           ids: this._ids,
+          idsAt: this._idsAt,
           items,
         }),
       );
